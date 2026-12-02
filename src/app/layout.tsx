@@ -3,6 +3,7 @@ import { Hanken_Grotesk, Space_Grotesk } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import Navbar from "@/components/Navbar";
 import RevealObserver from "@/components/RevealObserver";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const hankenGrotesk = Hanken_Grotesk({
@@ -16,6 +17,7 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Red Lantern Analytica | Independent Diplomatic Observatory",
   description: "Independent diplomatic observatory, geopolitical intelligence synthesis, and technological conflict foresight for strategic councils.",
 };

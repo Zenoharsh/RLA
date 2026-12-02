@@ -3,6 +3,9 @@
  * Slugs mirror the original WordPress permalinks so old links keep working.
  */
 
+/** The public address search engines should list. */
+export const SITE_URL = "https://www.redlanternanalytica.com";
+
 export interface NavLink {
   label: string;
   href: string;

@@ -1,5 +1,7 @@
 import Footer from "@/components/Footer";
 
+export const metadata = { title: "Team | Red Lantern Analytica", alternates: { canonical: "/team" } };
+
 const TEAM = [
   {
     name: "Dr. Ayanjit Sen",

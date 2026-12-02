@@ -4,6 +4,8 @@ import Footer from "@/components/Footer";
 import DossierCard from "@/components/DossierCard";
 import Link from "@/components/Link";
 
+export const metadata = { title: "Search | Red Lantern Analytica", robots: { index: false } };
+
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const resolvedParams = await searchParams;
   const query = resolvedParams.q || "";

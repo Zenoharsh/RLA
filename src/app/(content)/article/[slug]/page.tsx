@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { decodeEntities, fetchPostBySlug, fetchPostsByCategory, formatDate, stripHtml } from "@/lib/api";
 import Footer from "@/components/Footer";
 import DossierCard from "@/components/DossierCard";
@@ -11,6 +12,21 @@ export const revalidate = 3600;
 // No paths at build time: each one is rendered on its first visit, then cached (ISR).
 export async function generateStaticParams() {
   return [];
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const post = await fetchPostBySlug((await params).slug);
+  if (!post) return {};
+  const title = stripHtml(post.title.rendered);
+  const description = stripHtml(post.excerpt.rendered);
+  const url = `/article/${post.slug}`;
+  const image = post._embedded?.["wp:featuredmedia"]?.[0]?.source_url;
+  return {
+    title: `${title} | Red Lantern Analytica`,
+    description,
+    alternates: { canonical: url },
+    openGraph: { type: "article", title, description, url, images: image ? [image] : undefined },
+  };
 }
 
 export default async function SingleArticlePage({ params }: { params: Promise<{ slug: string }> }) {

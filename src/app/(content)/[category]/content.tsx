@@ -97,7 +97,11 @@ export async function contentMetadata(slug: string, page: number): Promise<Metad
   if (!resolved) return {};
   const title = resolved.kind === "tracker" ? resolved.tracker.title : resolved.title;
   const description = resolved.kind === "tracker" ? resolved.tracker.description : undefined;
-  return { title: `${title}${page > 1 ? ` — page ${page}` : ""} | Red Lantern Analytica`, description };
+  return {
+    title: `${title}${page > 1 ? ` — page ${page}` : ""} | Red Lantern Analytica`,
+    description,
+    alternates: { canonical: page > 1 ? `/${slug}/page/${page}` : `/${slug}` },
+  };
 }
 
 /**

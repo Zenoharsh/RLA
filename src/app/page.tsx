@@ -10,6 +10,8 @@ import Footer from "@/components/Footer";
 import { fetchCategories, fetchPostsPage, fetchTrackers, formatDate, stripHtml } from "@/lib/api";
 import { TRACKERS } from "@/lib/site";
 
+export const metadata = { alternates: { canonical: "/" } };
+
 // Static page regenerated in the background (ISR). If WordPress fails during a refresh, the last
 // good version keeps being served, so visitors never wait on (or see errors from) WordPress.
 export const revalidate = 600;

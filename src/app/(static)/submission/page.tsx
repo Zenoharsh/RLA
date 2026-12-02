@@ -2,6 +2,8 @@ import { fetchPageBySlug } from "@/lib/api";
 import Footer from "@/components/Footer";
 import { notFound } from "next/navigation";
 
+export const metadata = { title: "Submissions | Red Lantern Analytica", alternates: { canonical: "/submission" } };
+
 // Static page regenerated in the background (ISR); a failed refresh keeps the last good version.
 export const revalidate = 3600;
 

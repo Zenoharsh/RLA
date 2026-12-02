@@ -1,7 +1,7 @@
 import Footer from "@/components/Footer";
 import LatestVideos from "@/components/LatestVideos";
 
-export const metadata = { title: "Podcast | Red Lantern Analytica" };
+export const metadata = { title: "Podcast | Red Lantern Analytica", alternates: { canonical: "/podcast" } };
 
 export default function PodcastPage() {
   return (

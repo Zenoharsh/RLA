@@ -1,7 +1,7 @@
 import Link from "@/components/Link";
 import Footer from "@/components/Footer";
 
-export const metadata = { title: "Careers | Red Lantern Analytica" };
+export const metadata = { title: "Careers | Red Lantern Analytica", alternates: { canonical: "/careers" } };
 
 const TRACKS = [
   {

@@ -1,6 +1,8 @@
 import Footer from "@/components/Footer";
 import Image from "next/image";
 
+export const metadata = { title: "About RLA | Red Lantern Analytica", alternates: { canonical: "/about-rla" } };
+
 export default function AboutPage() {
   return (
     <main className="w-full bg-background min-h-screen flex flex-col">

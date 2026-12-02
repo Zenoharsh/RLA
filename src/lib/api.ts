@@ -186,6 +186,16 @@ async function attachEmbeds(posts: WPPost[]): Promise<WPPost[]> {
   });
 }
 
+/** Slug and last-modified date of every post, for the sitemap. */
+export async function fetchPostIndex(): Promise<{ slug: string; modified: string }[]> {
+  const fetchPage = (page: number) =>
+    wpFetch(`/posts?per_page=100&page=${page}&_fields=slug,modified`, { next: { revalidate: 3600 } });
+  const first = await fetchPage(1);
+  const totalPages = Number(first.headers.get("x-wp-totalpages") ?? 1);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => fetchPage(i + 2)));
+  return (await Promise.all([first, ...rest].map((res) => wpJson<{ slug: string; modified: string }[]>(res)))).flat();
+}
+
 export async function fetchPosts(limit = 5): Promise<WPPost[]> {
   return (await fetchPostsPage({ perPage: limit })).posts;
 }
