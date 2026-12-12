@@ -1,4 +1,5 @@
 import { WP_ORIGIN } from "./wp-origin";
+import { DAILY_TRACKERS } from "./site";
 
 // WP_API_URL lets local development point at a mirror/mock when the origin is unreachable.
 const API_URL = process.env.WP_API_URL || `${WP_ORIGIN}/wp-json/wp/v2`;
@@ -186,14 +187,18 @@ async function attachEmbeds(posts: WPPost[]): Promise<WPPost[]> {
   });
 }
 
-/** Slug and last-modified date of every post, for the sitemap. */
-export async function fetchPostIndex(): Promise<{ slug: string; modified: string }[]> {
-  const fetchPage = (page: number) =>
-    wpFetch(`/posts?per_page=100&page=${page}&_fields=slug,modified`, { next: { revalidate: 3600 } });
+/** Every item of a REST list, fetched 100 at a time. Keep `_fields` small: this is for indexes. */
+async function fetchAllPages<T>(path: string): Promise<T[]> {
+  const fetchPage = (page: number) => wpFetch(`${path}&per_page=100&page=${page}`, { next: { revalidate: 3600 } });
   const first = await fetchPage(1);
   const totalPages = Number(first.headers.get("x-wp-totalpages") ?? 1);
   const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => fetchPage(i + 2)));
-  return (await Promise.all([first, ...rest].map((res) => wpJson<{ slug: string; modified: string }[]>(res)))).flat();
+  return (await Promise.all([first, ...rest].map((res) => wpJson<T[]>(res)))).flat();
+}
+
+/** Slug and last-modified date of every post, for the sitemap. */
+export function fetchPostIndex(): Promise<{ slug: string; modified: string }[]> {
+  return fetchAllPages(`/posts?_fields=slug,modified`);
 }
 
 export async function fetchPosts(limit = 5): Promise<WPPost[]> {
@@ -392,7 +397,7 @@ const DIGEST_FILES: Record<string, RegExp> = {
   "indias-diplomatic-digest": /diplomatic-digest|mea-digest/,
   "china-digest": /chin[ae]-digest/,
   "indian-ocean-region-digest": /indian-ocean-region|(^|-)ior-/,
-  "tibet-brief": /tibet/,
+  "tibet-brief": /tibet(?!-daily)/,
   "neighbourhood-digest": /neighbou?rhood-digest/,
   "europe-digest": /eu\w*pe-digest/,
   "africa-digest": /africa-digest/,
@@ -404,7 +409,11 @@ const DIGEST_FILES: Record<string, RegExp> = {
 interface Upload {
   pdf: string;
   cover?: string;
+  /** Upload date, "YYYY-MM-DD". */
+  date: string;
 }
+
+const DAILY_FILE = /daily-tracker/;
 
 type MediaItem = { source_url: string; media_details?: { sizes?: Record<string, { source_url: string }> } };
 
@@ -424,15 +433,14 @@ function fileKey(url: string) {
 }
 
 /**
- * The most recently uploaded PDFs in the media library, each with its cover: the image uploaded
- * alongside it when there is one, otherwise the preview WordPress renders from the first page.
- * Lets a new digest issue or report appear by just uploading it, without editing an Elementor page.
+ * Every PDF in the media library, newest first, each with its cover: the image uploaded alongside
+ * it when there is one, otherwise the preview WordPress renders from its first page
+ * ("<name>-pdf.jpg"). Lets a digest issue, report or daily tracker appear by just uploading it.
+ * All of them are listed (not just the latest 100) because daily trackers add ~60 PDFs a month.
  */
 async function fetchUploads(): Promise<Upload[]> {
   const [pdfs, images] = await Promise.all([
-    wpFetch(`/media?mime_type=application/pdf&per_page=100&_fields=source_url,media_details`, { next: { revalidate: 3600 } }).then(
-      (res) => wpJson<MediaItem[]>(res)
-    ),
+    fetchAllPages<{ source_url: string; date: string }>(`/media?mime_type=application/pdf&_fields=source_url,date`),
     wpFetch(`/media?media_type=image&search=images-0&per_page=100&_fields=source_url,media_details`, {
       next: { revalidate: 3600 },
     }).then((res) => wpJson<MediaItem[]>(res)),
@@ -442,7 +450,11 @@ async function fetchUploads(): Promise<Upload[]> {
     const key = fileKey(image.source_url);
     if (!covers.has(key)) covers.set(key, mediaImage(image)); // newest first
   }
-  return pdfs.map((m) => ({ pdf: m.source_url, cover: covers.get(fileKey(m.source_url)) ?? mediaImage(m) }));
+  return pdfs.map((m) => ({
+    pdf: m.source_url,
+    cover: covers.get(fileKey(m.source_url)) ?? m.source_url.replace(/\.pdf$/i, "-pdf.jpg"),
+    date: m.date.slice(0, 10),
+  }));
 }
 
 /** Sortable value for an issuePeriod() string ("1–15 August 2025" → 20250801); 0 if unknown. */
@@ -463,7 +475,7 @@ function withUploads(slug: string, issues: TrackerIssue[], uploads: Upload[]): T
     const file = decodeURIComponent(upload.pdf.split("/").pop() ?? "").toLowerCase();
     const period = issuePeriod(upload.pdf);
     // Needs a recognisable month so it can be dated; re-uploads of a listed issue are skipped.
-    if (!match.test(file) || !periodKey(period) || periods.has(period)) continue;
+    if (!match.test(file) || DAILY_FILE.test(file) || !periodKey(period) || periods.has(period)) continue;
     periods.add(period);
     extra.push({ pdf: upload.pdf, cover: upload.cover, period, title: period });
   }
@@ -512,7 +524,7 @@ export async function fetchReportLibrary(): Promise<TrackerIssue[]> {
   for (const { pdf, cover } of [...listed, ...uploads]) {
     const key = fileKey(pdf);
     // Digests have their own pages; a name without letters ("1.pdf") can't be titled.
-    if (seen.has(key) || /digest|tibet-the-monthly|(^|-)ior-/.test(key) || !/[a-z]{3}/.test(key)) continue;
+    if (seen.has(key) || /digest|tibet-the-monthly|(^|-)ior-|daily-tracker/.test(key) || !/[a-z]{3}/.test(key)) continue;
     seen.add(key);
     const month = uploadMonth(pdf);
     const period = month ? `${MONTHS[(month % 100) - 1][0].toUpperCase()}${MONTHS[(month % 100) - 1].slice(1)} ${Math.floor(month / 100)}` : "";
@@ -520,6 +532,74 @@ export async function fetchReportLibrary(): Promise<TrackerIssue[]> {
     reports.push({ pdf, cover, period, title: key.length < 6 ? "RLA Report" : reportTitle(pdf) });
   }
   return reports.sort((a, b) => uploadMonth(b.pdf) - uploadMonth(a.pdf));
+}
+
+export interface DailyTracker {
+  slug: string;
+  title: string;
+  blurb: string;
+  /** Newest first, one per day. */
+  issues: { date: string; pdf: string; cover?: string }[];
+}
+
+/**
+ * The day a daily-tracker PDF covers, "YYYY-MM-DD", read from its file name:
+ * "…-13-December-2026", "…-December-13-2026", "…-2026-12-13" or "…-13-12-2026".
+ */
+function dailyDate(pdf: string): string | null {
+  const file = decodeURIComponent(pdf.split("/").pop() ?? "").toLowerCase();
+  const month = (word: string) => MONTHS.findIndex((m) => word.length >= 3 && m.startsWith(word.slice(0, 3))) + 1;
+  let m: RegExpMatchArray | null;
+  let y = 0, mo = 0, d = 0;
+  if ((m = file.match(/(?:^|[^0-9])(\d{1,2})(?:st|nd|rd|th)?[-_ .]+([a-z]{3,})[-_ ,.]+(20\d\d)/))) [d, mo, y] = [+m[1], month(m[2]), +m[3]];
+  else if ((m = file.match(/([a-z]{3,})[-_ .]+(\d{1,2})(?:st|nd|rd|th)?[-_ ,.]+(20\d\d)/))) [mo, d, y] = [month(m[1]), +m[2], +m[3]];
+  else if ((m = file.match(/(20\d\d)[-_.](\d{1,2})[-_.](\d{1,2})(?!\d)/))) [y, mo, d] = [+m[1], +m[2], +m[3]];
+  else if ((m = file.match(/(?:^|[^0-9])(\d{1,2})[-_.](\d{1,2})[-_.](20\d\d)/))) [d, mo, y] = [+m[1], +m[2], +m[3]];
+  if (!y || mo < 1 || mo > 12 || new Date(Date.UTC(y, mo - 1, d)).getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** A daily tracker's editions from the media library; null if the slug isn't a daily tracker. */
+export async function fetchDailyTracker(slug: string): Promise<DailyTracker | null> {
+  const tracker = DAILY_TRACKERS.find((t) => t.slug === slug);
+  if (!tracker) return null;
+  const byDate = new Map<string, DailyTracker["issues"][number]>();
+  for (const upload of await fetchUploads()) {
+    const file = decodeURIComponent(upload.pdf.split("/").pop() ?? "").toLowerCase();
+    if (!tracker.file.test(file)) continue;
+    const date = dailyDate(upload.pdf) ?? upload.date; // undated name: use the day it was uploaded
+    if (!byDate.has(date)) byDate.set(date, { date, pdf: upload.pdf, cover: upload.cover }); // newest upload wins
+  }
+  return {
+    slug,
+    title: tracker.label,
+    blurb: tracker.blurb,
+    issues: [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)),
+  };
+}
+
+export interface TeamMember {
+  name: string;
+  title: string;
+  img?: string;
+}
+
+/**
+ * People on a WordPress "team member" page (Team, Mentors): each card's photo, name and role,
+ * in page order. Lets the team be edited in WordPress.
+ */
+export async function fetchTeamMembers(slug: string): Promise<TeamMember[]> {
+  const page = await fetchPageBySlug(slug);
+  if (!page) return [];
+  return page.content.rendered
+    .split(/class="wpr-team-member"/)
+    .slice(1)
+    .map((card) => ({
+      img: card.match(/<img\b[^>]*\ssrc="([^"]+)"/)?.[1],
+      name: stripHtml(card.match(/class="wpr-member-name"[^>]*>([\s\S]*?)<\/h\d>/)?.[1] ?? ""),
+      title: stripHtml(card.match(/class="wpr-member-job"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ""),
+    }))
+    .filter((member) => member.name);
 }
 
 export async function fetchTracker(slug: string): Promise<Tracker | null> {

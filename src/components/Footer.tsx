@@ -49,11 +49,11 @@ export default function Footer() {
           <div className="lg:col-span-3 flex flex-col gap-4">
             <h4 className="font-title-md text-on-surface font-semibold tracking-wide uppercase m3-label-lg">Connect</h4>
             <div className="flex flex-col gap-3 mb-2">
-              <a href="mailto:Office@redlanternanalytica.com" className="font-body-md text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2">
+              <a href="mailto:Office@redlanternanalytica.com" className="font-body-md text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 min-w-0 break-all">
                 <span className="material-symbols-outlined text-[18px]">mail</span>
                 Office@redlanternanalytica.com
               </a>
-              <a href="mailto:director@redlanternanalytica.com" className="font-body-md text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2">
+              <a href="mailto:director@redlanternanalytica.com" className="font-body-md text-on-surface-variant hover:text-primary transition-colors flex items-center gap-2 min-w-0 break-all">
                 <span className="material-symbols-outlined text-[18px]">person</span>
                 director@redlanternanalytica.com
               </a>

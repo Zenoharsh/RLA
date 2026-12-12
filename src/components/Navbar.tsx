@@ -4,12 +4,13 @@ import Link from "@/components/Link";
 import ThemeToggle from "./ThemeToggle";
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { ABOUT_LINKS, BRIEF_LINKS, CONTRIBUTE_LINKS, NavLink, PUBLICATION_LINKS } from "@/lib/site";
+import { ABOUT_LINKS, BRIEF_LINKS, CONTRIBUTE_LINKS, DAILY_LINKS, NavLink, PUBLICATION_LINKS } from "@/lib/site";
 
 const MENUS: { label: string; links: NavLink[]; wide?: boolean }[] = [
   { label: "About Us", links: ABOUT_LINKS },
   { label: "Publications", links: PUBLICATION_LINKS },
   { label: "RLA Briefs", links: BRIEF_LINKS, wide: true },
+  { label: "Daily Trackers", links: DAILY_LINKS },
   { label: "Contribute", links: CONTRIBUTE_LINKS },
 ];
 
@@ -37,7 +38,7 @@ export default function Navbar() {
       className="fixed top-0 inset-x-0 z-50 transition-colors duration-300 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-outline/10 shadow-sm text-on-surface overhero:bg-transparent overhero:border-transparent overhero:shadow-none overhero:backdrop-blur-none overhero:text-white"
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between py-3 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-6 xl:gap-10">
+        <div className="flex items-center gap-4 xl:gap-10">
           <Link
             className="flex items-center shrink-0 rounded-xl bg-white px-2.5 py-1.5 shadow-sm ring-1 ring-black/5 hover:shadow-md transition-shadow duration-300"
             href="/"
@@ -46,7 +47,7 @@ export default function Navbar() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-full.png" alt="Red Lantern Analytica Foundation" className="h-8 lg:h-10 w-auto object-contain" />
           </Link>
-          <nav className="hidden lg:flex items-center gap-5 xl:gap-6 text-on-surface-variant overhero:text-white/90">
+          <nav className="hidden lg:flex items-center gap-3.5 xl:gap-6 whitespace-nowrap text-on-surface-variant overhero:text-white/90">
             <Link
               className="m3-label-lg font-medium transition-colors text-on-surface hover:text-primary overhero:text-white overhero:hover:text-white/70"
               href="/"
@@ -96,7 +97,7 @@ export default function Navbar() {
             <span className="material-symbols-outlined text-[18px]">search</span>
           </Link>
           <Link
-            className="hidden sm:inline-flex px-6 py-2 rounded-full m3-label-lg font-medium transition-all shadow-sm bg-primary text-white hover:bg-primary/90 overhero:bg-white overhero:text-black overhero:hover:bg-white/90"
+            className="hidden sm:inline-flex lg:hidden xl:inline-flex px-6 py-2 rounded-full m3-label-lg font-medium transition-all shadow-sm bg-primary text-white hover:bg-primary/90 overhero:bg-white overhero:text-black overhero:hover:bg-white/90"
             href="/#dispatch-form"
           >
             Subscribe

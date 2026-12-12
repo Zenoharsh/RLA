@@ -4,14 +4,17 @@ import { notFound, permanentRedirect } from "next/navigation";
 import Footer from "@/components/Footer";
 import PostGrid from "@/components/PostGrid";
 import TrackerIssueCard from "@/components/TrackerIssueCard";
+import DailyTrackerView from "@/components/DailyTrackerView";
 import {
   decodeEntities,
+  fetchDailyTracker,
   fetchPageBySlug,
   fetchPostBySlug,
   fetchPostsPage,
   fetchReportLibrary,
   fetchTracker,
   resolveCategory,
+  DailyTracker,
   PostsPage,
   Tracker,
   TrackerIssue,
@@ -23,6 +26,7 @@ const REPORTS = "reports";
 
 type Resolved =
   | { kind: "tracker"; tracker: Tracker }
+  | { kind: "daily"; title: string; tracker: DailyTracker }
   | { kind: "listing"; title: string; eyebrow: string; total: number; result: PostsPage; reports?: TrackerIssue[] }
   | { kind: "coming-soon"; title: string; blurb: string }
   | { kind: "page"; title: string; html: string };
@@ -33,6 +37,9 @@ type Resolved =
  * old WP post permalink (redirect) → plain WP page.
  */
 async function resolve(slug: string, page: number): Promise<Resolved | null> {
+  const daily = await fetchDailyTracker(slug);
+  if (daily) return page === 1 ? { kind: "daily", title: daily.title, tracker: daily } : null;
+
   // The WP reports page also links PDFs, but it's a library of reports, not a dated tracker.
   const tracker = slug === REPORTS ? null : await fetchTracker(slug);
   if (tracker && tracker.issues.length > 0) return { kind: "tracker", tracker };
@@ -96,7 +103,8 @@ export async function contentMetadata(slug: string, page: number): Promise<Metad
   const resolved = await resolve(slug, page);
   if (!resolved) return {};
   const title = resolved.kind === "tracker" ? resolved.tracker.title : resolved.title;
-  const description = resolved.kind === "tracker" ? resolved.tracker.description : undefined;
+  const description =
+    resolved.kind === "tracker" ? resolved.tracker.description : resolved.kind === "daily" ? resolved.tracker.blurb : undefined;
   return {
     title: `${title}${page > 1 ? ` — page ${page}` : ""} | Red Lantern Analytica`,
     description,
@@ -116,6 +124,8 @@ export default async function ContentView({ slug, page }: { slug: string; page: 
     <main className="w-full bg-background min-h-screen flex flex-col">
       <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
         {resolved.kind === "tracker" && <TrackerView tracker={resolved.tracker} />}
+
+        {resolved.kind === "daily" && <DailyTrackerView tracker={resolved.tracker} />}
 
         {resolved.kind === "listing" && (
           <>

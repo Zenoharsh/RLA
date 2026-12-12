@@ -21,7 +21,27 @@ export const TRACKERS: { slug: string; label: string; short: string }[] = [
   { slug: "europe-digest", label: "Europe Digest", short: "Europe" },
   { slug: "africa-digest", label: "Africa Digest", short: "Africa" },
   { slug: "america-digest", label: "America Digest", short: "Americas" },
+  { slug: "west-asia-digest", label: "West Asia Digest", short: "West Asia" },
   { slug: "tech-ai-digest", label: "Tech & AI Digest", short: "Tech & AI" },
+];
+
+/**
+ * Daily trackers: one PDF uploaded to the WordPress media library per day, picked out by file
+ * name (e.g. "China-Daily-Tracker-13-December-2026.pdf") and dated from it.
+ */
+export const DAILY_TRACKERS: { slug: string; label: string; blurb: string; file: RegExp }[] = [
+  {
+    slug: "china-daily-tracker",
+    label: "China Daily Tracker",
+    blurb: "A daily round-up of developments in China's politics, economy, military and foreign policy, published every day by RLA.",
+    file: /china-daily-tracker/,
+  },
+  {
+    slug: "tibet-daily-tracker",
+    label: "Tibet Daily Tracker",
+    blurb: "A daily round-up of developments in and around Tibet, from policy and security to environment and human rights.",
+    file: /tibet-daily-tracker/,
+  },
 ];
 
 /**
@@ -71,6 +91,8 @@ export const BRIEF_LINKS: NavLink[] = [
   { label: "Podcast", href: "/podcast" },
   { label: "Weekly IR Magazine", href: "/weekly-ir-magazine" },
 ];
+
+export const DAILY_LINKS: NavLink[] = DAILY_TRACKERS.map((t) => ({ label: t.label, href: `/${t.slug}` }));
 
 export const CONTRIBUTE_LINKS: NavLink[] = [
   { label: "Submissions", href: "/submission" },

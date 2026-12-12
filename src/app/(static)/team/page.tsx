@@ -1,7 +1,12 @@
 import Footer from "@/components/Footer";
+import { fetchTeamMembers } from "@/lib/api";
 
 export const metadata = { title: "Team | Red Lantern Analytica", alternates: { canonical: "/team" } };
 
+// Read from the WordPress "Team" page, so the team is edited there; refreshed in the background.
+export const revalidate = 3600;
+
+// Shown only if the WordPress page can't be read (e.g. during a build).
 const TEAM = [
   {
     name: "Dr. Ayanjit Sen",
@@ -65,7 +70,10 @@ const TEAM = [
   }
 ];
 
-export default function TeamPage() {
+export default async function TeamPage() {
+  const fromWordPress = await fetchTeamMembers("team");
+  const team = fromWordPress.length ? fromWordPress : TEAM;
+
   return (
     <main className="w-full bg-background min-h-screen flex flex-col">
       {/* ── Hero Banner ── */}
@@ -90,7 +98,7 @@ export default function TeamPage() {
       {/* ── Team Grid ── */}
       <section className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {TEAM.map((member, idx) => (
+          {team.map((member, idx) => (
             <div 
               key={idx}
               className="group relative flex flex-col items-center text-center bg-surface-container-lowest rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-500 border border-outline/10 hover:border-transparent"
@@ -104,7 +112,7 @@ export default function TeamPage() {
                   <img 
                     src={member.img} 
                     alt={member.name}
-                    className="w-full h-full object-cover object-top filter group-hover:brightness-110 transition-all duration-500"
+                    className="w-full h-full object-cover object-top text-transparent filter group-hover:brightness-110 transition-all duration-500"
                   />
                 </div>
                 <h3 className="font-title-lg text-on-surface group-hover:text-white transition-colors duration-500 mb-1 leading-tight">
