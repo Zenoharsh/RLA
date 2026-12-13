@@ -91,13 +91,13 @@ export default function Navbar() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-3 sm:gap-4 lg:gap-2 xl:gap-4">
           <ThemeToggle className={`inline-flex shrink-0 ${ICON_BUTTON}`} />
           <Link href="/search" aria-label="Search" className={`hidden sm:inline-flex ${ICON_BUTTON}`}>
             <span className="material-symbols-outlined text-[18px]">search</span>
           </Link>
           <Link
-            className="hidden sm:inline-flex lg:hidden xl:inline-flex px-6 py-2 rounded-full m3-label-lg font-medium transition-all shadow-sm bg-primary text-white hover:bg-primary/90 overhero:bg-white overhero:text-black overhero:hover:bg-white/90"
+            className="hidden sm:inline-flex px-6 lg:px-4 xl:px-6 py-2 rounded-full m3-label-lg font-medium transition-all shadow-sm bg-primary text-white hover:bg-primary/90 overhero:bg-white overhero:text-black overhero:hover:bg-white/90"
             href="/#dispatch-form"
           >
             Subscribe
