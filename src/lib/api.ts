@@ -471,9 +471,25 @@ async function fetchUploads(): Promise<Upload[]> {
   }
   return pdfs.map((m) => ({
     pdf: m.source_url,
-    cover: covers.get(fileKey(m.source_url)) ?? m.source_url.replace(/\.pdf$/i, "-pdf.jpg"),
+    cover: covers.get(fileKey(m.source_url)) ?? m.source_url.replace(/-*\.pdf$/i, "-pdf.jpg"),
     date: m.date.slice(0, 10),
   }));
+}
+
+/**
+ * Upload folders whose files went missing from the WordPress server (found December 2026): the media
+ * library still lists them, but they 404. Another copy of the same file is preferred where one exists.
+ */
+const LOST_UPLOADS = /uploads\/(2025\/(08|09|10|11|12)|2026\/(01|02|03|10))\//;
+
+/** The newest copy of each uploaded PDF that still exists on the server, by fileKey(). */
+function survivingCopies(uploads: Upload[]): Map<string, Upload> {
+  const copies = new Map<string, Upload>();
+  for (const upload of uploads) {
+    const key = fileKey(upload.pdf);
+    if (!LOST_UPLOADS.test(upload.pdf) && !copies.has(key)) copies.set(key, upload); // newest first
+  }
+  return copies;
 }
 
 /** Sortable value for an issuePeriod() string ("1–15 August 2025" → 20250801); 0 if unknown. */
@@ -485,9 +501,14 @@ function periodKey(period: string): number {
 }
 
 /** Add uploaded issues the digest page doesn't link yet (by period), newest first. */
-function withUploads(slug: string, issues: TrackerIssue[], uploads: Upload[]): TrackerIssue[] {
+function withUploads(slug: string, linked: TrackerIssue[], uploads: Upload[]): TrackerIssue[] {
   const match = DIGEST_FILES[slug];
-  if (!match) return issues;
+  if (!match) return linked;
+  const surviving = survivingCopies(uploads);
+  const issues = linked.map((issue) => {
+    const copy = LOST_UPLOADS.test(issue.pdf) && surviving.get(fileKey(issue.pdf));
+    return copy ? { ...issue, pdf: copy.pdf } : issue;
+  });
   const periods = new Set(issues.map((i) => i.period));
   const extra: TrackerIssue[] = [];
   for (const upload of uploads) {
@@ -531,6 +552,9 @@ function reportTitle(pdf: string): string {
 /** "uploads/2026/03/…" → 202603, for newest-first ordering; 0 if the path has no date. */
 const uploadMonth = (url: string) => Number(url.match(/uploads\/(20\d\d)\/(\d\d)\//)?.slice(1).join("") ?? 0);
 
+/** Uploads older than this are only shown if the reports page links them (they're mostly news trackers). */
+const REPORTS_SINCE = "2026-03-01";
+
 /**
  * Report PDFs: the ones linked on the WordPress "reports" page plus any report uploaded to the
  * media library since (any PDF that isn't a digest), newest first. Re-uploads are listed once.
@@ -538,9 +562,10 @@ const uploadMonth = (url: string) => Number(url.match(/uploads\/(20\d\d)\/(\d\d)
 export async function fetchReportLibrary(): Promise<TrackerIssue[]> {
   const [page, uploads] = await Promise.all([fetchPageBySlug("reports"), fetchUploads()]);
   const listed = page ? parseTrackerHtml(page.content.rendered).issues : [];
+  const surviving = survivingCopies(uploads);
   const seen = new Set<string>();
-  const reports: TrackerIssue[] = [];
-  for (const { pdf, cover } of [...listed, ...uploads]) {
+  const reports: (TrackerIssue & { month: number })[] = [];
+  for (const { pdf, cover } of [...listed, ...uploads.filter((u) => u.date >= REPORTS_SINCE)]) {
     const key = fileKey(pdf);
     // Digests have their own pages; a name without letters ("1.pdf") can't be titled.
     if (seen.has(key) || /digest|tibet-the-monthly|(^|-)ior-|daily-tracker/.test(key) || !/[a-z]{3}/.test(key)) continue;
@@ -548,9 +573,12 @@ export async function fetchReportLibrary(): Promise<TrackerIssue[]> {
     const month = uploadMonth(pdf);
     const period = month ? `${MONTHS[(month % 100) - 1][0].toUpperCase()}${MONTHS[(month % 100) - 1].slice(1)} ${Math.floor(month / 100)}` : "";
     // Short names ("bfr.pdf") say nothing; use a generic title rather than "Bfr".
-    reports.push({ pdf, cover, period, title: key.length < 6 ? "RLA Report" : reportTitle(pdf) });
+    const title = key.length < 6 ? "RLA Report" : reportTitle(pdf);
+    // Keep the listed report's title and date, but open a copy that still exists.
+    const file = (LOST_UPLOADS.test(pdf) && surviving.get(key)) || { pdf, cover };
+    reports.push({ pdf: file.pdf, cover: file.cover, period, title, month });
   }
-  return reports.sort((a, b) => uploadMonth(b.pdf) - uploadMonth(a.pdf));
+  return reports.sort((a, b) => b.month - a.month);
 }
 
 export interface DailyTracker {
