@@ -64,6 +64,17 @@ const EMBED = "author,wp:term,wp:featuredmedia";
 const PAGE_FIELDS = "id,slug,title,content,date,modified";
 
 /**
+ * Cache tags on WordPress data, so /api/revalidate can refresh just what an edit touched instead
+ * of waiting for the time-based revalidate. Every WP fetch also carries WP_TAG.
+ */
+export const WP_TAG = "wp";
+export const POSTS_TAG = "wp-posts"; // post lists, counts and the sitemap index
+export const MEDIA_TAG = "wp-media"; // media library lookups (digest/tracker PDFs, covers, images)
+export const CATEGORIES_TAG = "wp-categories";
+export const postTag = (slug: string) => `wp-post:${slug}`;
+export const pageTag = (slug: string) => `wp-page:${slug}`;
+
+/**
  * Fetch from the WP REST API with a timeout, retrying once at runtime.
  *
  * At runtime it throws on failure on purpose: during ISR a thrown error keeps the last good
@@ -73,7 +84,11 @@ const PAGE_FIELDS = "id,slug,title,content,date,modified";
  * During `next build` it never throws: WordPress is often too slow for the build's time limit,
  * so pages are generated with empty data and fill in on their first background revalidation.
  */
-async function wpFetch(path: string, init: RequestInit & { next?: { revalidate?: number } }): Promise<Response> {
+async function wpFetch(
+  path: string,
+  init: RequestInit & { next?: { revalidate?: number; tags?: string[] } }
+): Promise<Response> {
+  if (init.next) init = { ...init, next: { ...init.next, tags: [WP_TAG, ...(init.next.tags ?? [])] } };
   let lastError: unknown;
   for (let attempt = 0; attempt < (IS_BUILD ? 1 : 2); attempt++) {
     try {
@@ -132,7 +147,7 @@ export async function fetchPostsPage({
   const params = new URLSearchParams({ per_page: String(perPage), page: String(page), _fields: LIST_FIELDS });
   if (categories?.length) params.set("categories", categories.join(","));
   if (exclude?.length) params.set("categories_exclude", exclude.join(","));
-  const res = await wpFetch(`/posts?${params}`, { next: { revalidate: 1800 } });
+  const res = await wpFetch(`/posts?${params}`, { next: { revalidate: 1800, tags: [POSTS_TAG] } });
   const posts = await wpJson<WPPost[]>(res);
   return {
     posts: await attachEmbeds(posts),
@@ -157,7 +172,7 @@ async function attachEmbeds(posts: WPPost[]): Promise<WPPost[]> {
     fetchCategories(),
     mediaIds.length
       ? wpFetch(`/media?include=${mediaIds.join(",")}&per_page=${mediaIds.length}&_fields=id,source_url,alt_text`, {
-          next: { revalidate: 86400 },
+          next: { revalidate: 86400, tags: [MEDIA_TAG] },
         }).then((r) => wpJson<{ id: number; source_url: string; alt_text?: string }[]>(r))
       : Promise.resolve([]),
     // Author names are cosmetic; some hosts hide /users, so fall back to the org name.
@@ -188,8 +203,8 @@ async function attachEmbeds(posts: WPPost[]): Promise<WPPost[]> {
 }
 
 /** Every item of a REST list, fetched 100 at a time. Keep `_fields` small: this is for indexes. */
-async function fetchAllPages<T>(path: string): Promise<T[]> {
-  const fetchPage = (page: number) => wpFetch(`${path}&per_page=100&page=${page}`, { next: { revalidate: 3600 } });
+async function fetchAllPages<T>(path: string, tags: string[]): Promise<T[]> {
+  const fetchPage = (page: number) => wpFetch(`${path}&per_page=100&page=${page}`, { next: { revalidate: 3600, tags } });
   const first = await fetchPage(1);
   const totalPages = Number(first.headers.get("x-wp-totalpages") ?? 1);
   const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, i) => fetchPage(i + 2)));
@@ -198,7 +213,7 @@ async function fetchAllPages<T>(path: string): Promise<T[]> {
 
 /** Slug and last-modified date of every post, for the sitemap. */
 export function fetchPostIndex(): Promise<{ slug: string; modified: string }[]> {
-  return fetchAllPages(`/posts?_fields=slug,modified`);
+  return fetchAllPages(`/posts?_fields=slug,modified`, [POSTS_TAG]);
 }
 
 export async function fetchPosts(limit = 5): Promise<WPPost[]> {
@@ -206,7 +221,7 @@ export async function fetchPosts(limit = 5): Promise<WPPost[]> {
 }
 
 export async function fetchCategories(): Promise<WPCategory[]> {
-  const res = await wpFetch(`/categories?per_page=100`, { next: { revalidate: 86400 } });
+  const res = await wpFetch(`/categories?per_page=100`, { next: { revalidate: 86400, tags: [CATEGORIES_TAG] } });
   return wpJson<WPCategory[]>(res);
 }
 
@@ -232,14 +247,18 @@ export async function fetchPostsByCategory(slug: string, limit = 20): Promise<WP
 
 /** Returns null when no post has this slug; throws when WordPress can't be reached. */
 export async function fetchPostBySlug(slug: string): Promise<WPPost | null> {
-  const res = await wpFetch(`/posts?slug=${encodeURIComponent(slug)}&_embed=${EMBED}`, { next: { revalidate: 3600 } });
+  const res = await wpFetch(`/posts?slug=${encodeURIComponent(slug)}&_embed=${EMBED}`, {
+    next: { revalidate: 3600, tags: [postTag(slug)] },
+  });
   const posts = await wpJson<WPPost[]>(res);
   return posts[0] ?? null;
 }
 
 /** Returns null when no page has this slug; throws when WordPress can't be reached. */
 export async function fetchPageBySlug(slug: string): Promise<WPPost | null> {
-  const res = await wpFetch(`/pages?slug=${encodeURIComponent(slug)}&_fields=${PAGE_FIELDS}`, { next: { revalidate: 3600 } });
+  const res = await wpFetch(`/pages?slug=${encodeURIComponent(slug)}&_fields=${PAGE_FIELDS}`, {
+    next: { revalidate: 3600, tags: [pageTag(slug)] },
+  });
   const pages = await wpJson<WPPost[]>(res);
   return pages[0] ?? null;
 }
@@ -440,9 +459,9 @@ function fileKey(url: string) {
  */
 async function fetchUploads(): Promise<Upload[]> {
   const [pdfs, images] = await Promise.all([
-    fetchAllPages<{ source_url: string; date: string }>(`/media?mime_type=application/pdf&_fields=source_url,date`),
+    fetchAllPages<{ source_url: string; date: string }>(`/media?mime_type=application/pdf&_fields=source_url,date`, [MEDIA_TAG]),
     wpFetch(`/media?media_type=image&search=images-0&per_page=100&_fields=source_url,media_details`, {
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: [MEDIA_TAG] },
     }).then((res) => wpJson<MediaItem[]>(res)),
   ]);
   const covers = new Map<string, string>();
@@ -681,7 +700,7 @@ export async function fetchYouTubeVideos(channelId: string, limit = 4): Promise<
 export async function fetchTrackers(slugs: string[]): Promise<Tracker[]> {
   const [pages, uploads] = await Promise.all([
     wpFetch(`/pages?slug=${slugs.map(encodeURIComponent).join(",")}&per_page=${slugs.length}&_fields=${PAGE_FIELDS}`, {
-      next: { revalidate: 3600 },
+      next: { revalidate: 3600, tags: slugs.map(pageTag) },
     }).then((res) => wpJson<WPPost[]>(res)),
     fetchUploads(),
   ]);

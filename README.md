@@ -34,3 +34,17 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Instant refresh from WordPress
+
+Pages are cached and refresh on a timer (10 min to 1 h). So edits show up right away, WordPress
+calls `POST /api/revalidate` whenever a post, page, media file or category changes:
+
+1. In Vercel, add an environment variable `REVALIDATE_SECRET` with a long random value
+   (e.g. `openssl rand -hex 32`), then redeploy.
+2. On WordPress, copy `wordpress/rla-revalidate.php` into `wp-content/mu-plugins/`
+   (or paste it into the Code Snippets plugin).
+3. In `wp-config.php`, add `define( 'RLA_REVALIDATE_SECRET', '<same value>' );`
+
+The edited post or page expires immediately; lists (home, categories) refresh on their next visit.
+Without the secret everything still works on the timer.
